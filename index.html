@@ -1080,7 +1080,7 @@ body.rpt-resizing{user-select:none;cursor:ew-resize}
 <div id="login">
   <div class="loginbox">
     <h2>일일 생산마감 관리표</h2>
-    <div class="en">DAILY PRODUCTION CLOSING · 하림펫푸드 <span style="opacity:.55;font-size:9.5px;letter-spacing:0" title="배포 버전 — 새로고침 후에도 이 값이 그대로면 캐시가 남은 것입니다">v2026.10.23b</span></div>
+    <div class="en">DAILY PRODUCTION CLOSING · 하림펫푸드 <span style="opacity:.55;font-size:9.5px;letter-spacing:0" title="배포 버전 — 새로고침 후에도 이 값이 그대로면 캐시가 남은 것입니다">v2026.11.06a</span></div>
     <div class="field" id="fieldSelect">
       <label>이름</label>
       <select id="loginName"><option value="">불러오는 중…</option></select>
@@ -1117,7 +1117,7 @@ body.rpt-resizing{user-select:none;cursor:ew-resize}
   <div class="logo">H</div>
   <div>
     <h1>생산마감 관리시스템</h1>
-    <div class="en">DAILY PRODUCTION CLOSING · 하림펫푸드 <span style="opacity:.55;font-size:9.5px;letter-spacing:0" title="배포 버전 — 새로고침 후에도 이 값이 그대로면 캐시가 남은 것입니다">v2026.10.23b</span></div>
+    <div class="en">DAILY PRODUCTION CLOSING · 하림펫푸드 <span style="opacity:.55;font-size:9.5px;letter-spacing:0" title="배포 버전 — 새로고침 후에도 이 값이 그대로면 캐시가 남은 것입니다">v2026.11.06a</span></div>
   </div>
   <div class="nav">
     <button id="navCal" class="on" onclick="go('cal')">마감 캘린더</button>
@@ -6060,7 +6060,7 @@ async function doCostUpload(rows){
 }
 
 /* ===== MES 가동시간 가져오기 (Apps Script 웹앱 호출) ===== */
-const APP_VERSION='v2026.10.23b';
+const APP_VERSION='v2026.11.06a';
 console.log('%c일일생산마감 '+APP_VERSION,'background:#1b2f55;color:#fff;padding:3px 8px;border-radius:4px');
 const MES_WEBAPP_URL='https://script.google.com/macros/s/AKfycbwrLSWuf6vEDCA2rce2iTbXQuLDEjEnDPuhA9pWDVVxNNL2O0Dsp48fIGjHkke08Uai/exec';
 function fetchMES(){
@@ -6101,6 +6101,18 @@ async function checkUpload(){
   const paste=$('#upPaste').value;
   const res=$('#upResult');
   const rows=parsePaste(paste);
+  const bt=(LAST_PARSE_ISSUES&&LAST_PARSE_ISSUES.badTeamCnt)||0;
+  if(bt>0){
+    res.className='upload-result err'; res.style.display='block';
+    res.style.whiteSpace='pre-wrap';
+    res.textContent=`🔴 업로드를 중단했습니다 — 팀 칸에 팀 이름이 아닌 값이 들어왔습니다 (${fmt(bt)}행)\n\n`
+      + (LAST_PARSE_ISSUES.badTeam||[]).map(t=>'   · '+t).join('\n')
+      + `\n\n컬럼이 한 칸씩 밀렸을 때 생깁니다. 원본에서 아래를 확인한 뒤 다시 붙여넣으세요.\n`
+      + `   · B열(두 번째 칸)이 '생산1팀 / 생산2팀 / 공통' 인지\n`
+      + `   · 맨 앞에 시각·번호 같은 불필요한 열이 끼어 있지 않은지\n`
+      + (rows.length?`\n정상으로 인식된 행도 ${fmt(rows.length)}행 있지만, 섞인 자료는 올리지 않습니다.`:'');
+    return;
+  }
   if(rows.length===0){res.className='upload-result err';res.style.display='block';res.textContent='붙여넣은 데이터가 없거나 형식이 맞지 않습니다. (14개 컬럼 · 탭 구분 확인)';return;}
   res.className='upload-result';res.style.display='block';res.style.background='#eff6ff';res.style.color='#2563eb';
   res.textContent='데이터 확인 중…';
@@ -6240,9 +6252,12 @@ async function doUpload(rows){
    운영 정책이 바뀌면 이 값 하나만 고치면 된다. */
 const DAY_START_HOUR=7;
 let LAST_PARSE_ISSUES={fixed:[],blank:[]};
+/* 업로드 양식이 한 칸씩 밀리면 팀 자리에 시각·숫자가 들어와 가짜 팀이 수백 개 생긴다(2026-11 사고).
+   팀값이 팀 이름 형태가 아니면 그 행은 올리지 않는다. */
+const TEAM_OK=/^(생산\d팀|공통)$/;
 let LAST_GAP=null;   // 직전 업로드 확인에서 잡힌 "기간 내 공백일" 정보
 function parsePaste(text){
-  LAST_PARSE_ISSUES={fixed:[],blank:[]};
+  LAST_PARSE_ISSUES={fixed:[],blank:[],badTeam:[]};
   const num=v=>{const n=Number(String(v).replace(/,/g,'').trim());return isNaN(n)?0:n;};
   const cleanTeam=t=>String(t).trim().replace(/생산\s+/,'생산').replace(/\s/g,'');
   /* ── 조업일(生産日) 변환 ─────────────────────────────────────────
@@ -6326,6 +6341,13 @@ function parsePaste(text){
       if(!r.proc_sub1 || !r.proc_sub2){
         LAST_PARSE_ISSUES.blank.push(`${r.work_date} ${r.team} ${r.prod_code} ${r.prod_name} · 공정"${r.process}" : ${r.proc_sub1}/${r.proc_sub2}`);
       }
+    }
+    /* 팀 검증 — 통과한 행만 올린다 */
+    if(!TEAM_OK.test(String(r.team||''))){
+      if(LAST_PARSE_ISSUES.badTeam.length<8)
+        LAST_PARSE_ISSUES.badTeam.push(`${r.work_date} · 팀="${r.team}" · ${r.process||r.prod_code||''}`);
+      LAST_PARSE_ISSUES.badTeamCnt=(LAST_PARSE_ISSUES.badTeamCnt||0)+1;
+      return;
     }
     out.push(r);
   });
