@@ -1080,7 +1080,7 @@ body.rpt-resizing{user-select:none;cursor:ew-resize}
 <div id="login">
   <div class="loginbox">
     <h2>일일 생산마감 관리표</h2>
-    <div class="en">DAILY PRODUCTION CLOSING · 하림펫푸드 <span style="opacity:.55;font-size:9.5px;letter-spacing:0" title="배포 버전 — 새로고침 후에도 이 값이 그대로면 캐시가 남은 것입니다">v2026.11.06a</span></div>
+    <div class="en">DAILY PRODUCTION CLOSING · 하림펫푸드 <span style="opacity:.55;font-size:9.5px;letter-spacing:0" title="배포 버전 — 새로고침 후에도 이 값이 그대로면 캐시가 남은 것입니다">v2026.11.18a</span></div>
     <div class="field" id="fieldSelect">
       <label>이름</label>
       <select id="loginName"><option value="">불러오는 중…</option></select>
@@ -1117,7 +1117,7 @@ body.rpt-resizing{user-select:none;cursor:ew-resize}
   <div class="logo">H</div>
   <div>
     <h1>생산마감 관리시스템</h1>
-    <div class="en">DAILY PRODUCTION CLOSING · 하림펫푸드 <span style="opacity:.55;font-size:9.5px;letter-spacing:0" title="배포 버전 — 새로고침 후에도 이 값이 그대로면 캐시가 남은 것입니다">v2026.11.06a</span></div>
+    <div class="en">DAILY PRODUCTION CLOSING · 하림펫푸드 <span style="opacity:.55;font-size:9.5px;letter-spacing:0" title="배포 버전 — 새로고침 후에도 이 값이 그대로면 캐시가 남은 것입니다">v2026.11.18a</span></div>
   </div>
   <div class="nav">
     <button id="navCal" class="on" onclick="go('cal')">마감 캘린더</button>
@@ -6060,7 +6060,7 @@ async function doCostUpload(rows){
 }
 
 /* ===== MES 가동시간 가져오기 (Apps Script 웹앱 호출) ===== */
-const APP_VERSION='v2026.11.06a';
+const APP_VERSION='v2026.11.18a';
 console.log('%c일일생산마감 '+APP_VERSION,'background:#1b2f55;color:#fff;padding:3px 8px;border-radius:4px');
 const MES_WEBAPP_URL='https://script.google.com/macros/s/AKfycbwrLSWuf6vEDCA2rce2iTbXQuLDEjEnDPuhA9pWDVVxNNL2O0Dsp48fIGjHkke08Uai/exec';
 function fetchMES(){
@@ -6176,7 +6176,33 @@ async function checkUpload(){
     const msg=`[업로드 대상]\n· ${rows.length}행\n· 날짜: ${data.dates}\n\n${warn||'✓ 결재·사유 충돌 없음\n\n'}진행할까요?`;
     if(confirm(msg)){ doUpload(rows); }
     else { res.className='upload-result';res.style.background='#f1f4fa';res.style.color='var(--sub)';res.textContent='취소되었습니다.'; }
-  }catch(e){ res.className='upload-result err';res.textContent='확인 실패: '+(e.message||e); }
+  }catch(e){
+    /* 사전 점검(check_plan_impact)이 제한시간을 넘겨도 업로드 자체는 되는 경우가 많다.
+       점검을 건너뛰고 바로 올릴 수 있는 길을 열어 둔다. 단, 경고는 못 받는다. */
+    const msg=String(e.message||e);
+    res.className='upload-result err'; res.style.display='block'; res.style.whiteSpace='pre-wrap';
+    PENDING_ROWS=rows;
+    const isTimeout=/timeout|canceling statement/i.test(msg);
+    res.innerHTML=`확인 실패: ${msg.replace(/[<>]/g,'')}`
+      + (isTimeout
+        ? `\n\n사전 점검이 제한시간을 넘겼습니다. 업로드 자체는 대개 정상 동작합니다.\n`
+          + `아래 버튼을 누르면 <b>점검을 건너뛰고 바로 교체</b>합니다.\n`
+          + `※ 결재 완료분 포함 여부, 행수 급감, 공백일 안내를 받지 못합니다. 하루치씩 올리는 것을 권합니다.`
+        : '')
+      + `\n<button class="rowbtn save" style="margin-top:8px" onclick="forceUpload()">점검 건너뛰고 업로드 (${fmt(rows.length)}행)</button>`;
+  }
+}
+/* 점검 실패 시 수동 진행용 — 확인창을 한 번 더 받고 그대로 교체한다 */
+let PENDING_ROWS=null;
+function forceUpload(){
+  const rows=PENDING_ROWS;
+  if(!rows || !rows.length){ toast('올릴 데이터가 없습니다','err'); return; }
+  const days=[...new Set(rows.map(r=>r.work_date))].sort();
+  const teams=[...new Set(rows.map(r=>r.team))];
+  if(!confirm(`사전 점검 없이 바로 교체합니다.\n\n· ${fmt(rows.length)}행\n· 날짜 ${days.join(', ')}\n· 팀 ${teams.join(', ')}\n\n해당 일자·팀의 기존 계획 데이터는 통째로 교체됩니다.\n진행할까요?`)) return;
+  LAST_GAP=null;
+  PENDING_ROWS=null;
+  doUpload(rows);
 }
 /* 특정 일자 통째 비우기 — 휴일·취소일 정리용.
    업로드는 "붙여넣은 데이터가 있는 날"만 건드리므로, 오더가 0건인 날은 이 경로로만 지울 수 있다. */
