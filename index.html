@@ -515,6 +515,15 @@ input.t24::placeholder{color:#c4ccd8;letter-spacing:1px}
 /* 호기 자동표기 배지 */
 /* 특이사항 : 칸 안에서 넓히면 표 전체가 리플로우되어(제품명 줄바꿈 → 행 높이 폭증)
    클릭한 위치가 화면 밖으로 밀린다. 그래서 칸 크기는 고정하고 별도 팝오버에서 읽고 쓴다. */
+.std-cell{width:62px;padding:4px 6px;font-size:11.5px;text-align:right}
+.std-cell.day{background:#fff6d9;border-color:#e3c77a;font-weight:700}
+.sc .sc-why{display:block;margin-top:2px;font-size:9.5px;font-weight:700;letter-spacing:-.2px;
+  color:#8a94a6;text-shadow:0 1px 0 rgba(255,255,255,.75);line-height:1.35}
+.sc .l{text-shadow:0 1px 0 rgba(255,255,255,.6)}
+.sc.k .sc-why{color:#5b6675}
+.sc.g2 .sc-why{color:#4b7a62}
+.sc.o .sc-why{color:#9a6b2f}
+.sc.r .sc-why{color:#9c5a55}
 .t2-note{text-overflow:ellipsis;cursor:text;transition:box-shadow .12s ease,border-color .12s ease}
 .t2-note:hover{border-color:var(--navy3)}
 .t2-note.has{background:#fff6d9 !important;font-weight:600}
@@ -1103,7 +1112,7 @@ body.rpt-resizing{user-select:none;cursor:ew-resize}
 <div id="login">
   <div class="loginbox">
     <h2>일일 생산마감 관리표</h2>
-    <div class="en">DAILY PRODUCTION CLOSING · 하림펫푸드 <span style="opacity:.55;font-size:9.5px;letter-spacing:0" title="배포 버전 — 새로고침 후에도 이 값이 그대로면 캐시가 남은 것입니다">v2026.11.27a</span></div>
+    <div class="en">DAILY PRODUCTION CLOSING · 하림펫푸드 <span style="opacity:.55;font-size:9.5px;letter-spacing:0" title="배포 버전 — 새로고침 후에도 이 값이 그대로면 캐시가 남은 것입니다">v2026.11.29b</span></div>
     <div class="field" id="fieldSelect">
       <label>이름</label>
       <select id="loginName"><option value="">불러오는 중…</option></select>
@@ -1140,7 +1149,7 @@ body.rpt-resizing{user-select:none;cursor:ew-resize}
   <div class="logo">H</div>
   <div>
     <h1>생산마감 관리시스템</h1>
-    <div class="en">DAILY PRODUCTION CLOSING · 하림펫푸드 <span style="opacity:.55;font-size:9.5px;letter-spacing:0" title="배포 버전 — 새로고침 후에도 이 값이 그대로면 캐시가 남은 것입니다">v2026.11.27a</span></div>
+    <div class="en">DAILY PRODUCTION CLOSING · 하림펫푸드 <span style="opacity:.55;font-size:9.5px;letter-spacing:0" title="배포 버전 — 새로고침 후에도 이 값이 그대로면 캐시가 남은 것입니다">v2026.11.29b</span></div>
   </div>
   <div class="nav">
     <button id="navCal" class="on" onclick="go('cal')">마감 캘린더</button>
@@ -6083,7 +6092,7 @@ async function doCostUpload(rows){
 }
 
 /* ===== MES 가동시간 가져오기 (Apps Script 웹앱 호출) ===== */
-const APP_VERSION='v2026.11.27a';
+const APP_VERSION='v2026.11.29b';
 console.log('%c일일생산마감 '+APP_VERSION,'background:#1b2f55;color:#fff;padding:3px 8px;border-radius:4px');
 const MES_WEBAPP_URL='https://script.google.com/macros/s/AKfycbwrLSWuf6vEDCA2rce2iTbXQuLDEjEnDPuhA9pWDVVxNNL2O0Dsp48fIGjHkke08Uai/exec';
 function fetchMES(){
@@ -6196,7 +6205,16 @@ async function checkUpload(){
           + `   → 일부만 복사한 것은 아닌지 반드시 확인하세요. 진행하면 나머지는 삭제됩니다.\n\n`;
     }
     LAST_GAP={gap_count:Number(data.gap_count)||0, gap_days:data.gap_days||'', gap_rows:Number(data.gap_rows)||0};
-    const msg=`[업로드 대상]\n· ${rows.length}행\n· 날짜: ${data.dates}\n\n${warn||'✓ 결재·사유 충돌 없음\n\n'}진행할까요?`;
+    const odd=(LAST_PARSE_ISSUES&&LAST_PARSE_ISSUES.oddCnt)||0;
+    if(odd>0){
+      const ok=confirm(`⚠ 평소와 다른 자료 형태가 ${fmt(odd)}건 발견됐습니다.\n\n`
+        + (LAST_PARSE_ISSUES.odd||[]).map(t=>'  · '+t).join('\n')
+        + `\n\n열이 한 칸씩 밀렸거나, MES 화면 문구가 같이 복사된 경우입니다.\n`
+        + `원본을 다시 확인하시길 권합니다.\n\n그래도 이대로 올릴까요?`);
+      if(!ok){ res.className='upload-result'; res.style.background='#f1f4fa'; res.style.color='var(--sub)';
+        res.textContent='취소되었습니다 — 원본을 다시 확인한 뒤 붙여넣으세요.'; return; }
+    }
+    const msg=`[업로드 대상]\n· ${rows.length}행\n· 날짜: ${data.dates}\n\n${warn||'✓ 결재·사유 충돌 없음\n\n'}${odd>0?`⚠ 형태 이상 ${fmt(odd)}건 포함\n\n`:''}진행할까요?`;
     if(confirm(msg)){ doUpload(rows); }
     else { res.className='upload-result';res.style.background='#f1f4fa';res.style.color='var(--sub)';res.textContent='취소되었습니다.'; }
   }catch(e){
@@ -6306,7 +6324,7 @@ let LAST_PARSE_ISSUES={fixed:[],blank:[]};
 const TEAM_OK=/^(생산\d팀|공통)$/;
 let LAST_GAP=null;   // 직전 업로드 확인에서 잡힌 "기간 내 공백일" 정보
 function parsePaste(text){
-  LAST_PARSE_ISSUES={fixed:[],blank:[],badTeam:[]};
+  LAST_PARSE_ISSUES={fixed:[],blank:[],badTeam:[],odd:[],oddCnt:0};
   const num=v=>{const n=Number(String(v).replace(/,/g,'').trim());return isNaN(n)?0:n;};
   const cleanTeam=t=>String(t).trim().replace(/생산\s+/,'생산').replace(/\s/g,'');
   /* ── 조업일(生産日) 변환 ─────────────────────────────────────────
@@ -6360,7 +6378,8 @@ function parsePaste(text){
         plan_no:String(c[3]||'').trim(), prod_code:c[4].trim(), prod_name:c[5].trim(), hoki:c[6].trim(),
         mat_code:c[7].trim(), mat_name:c[8].trim(), mat_type:c[9].trim(),
         plan_qty:num(c[10]), actual_qty:num(c[11]), diff:num(c[12]), mat_unit:(c[13]||'').trim(),
-        proc_sub1:'', proc_sub2:''      // 공정명에서 아래 정규화 블록이 채움
+        proc_sub1:'', proc_sub2:'',     // 공정명에서 아래 정규화 블록이 채움
+        _qtyBad:[c[10],c[11]].find(v=>String(v||'').trim() && !/^-?[\d.,\s]+$/.test(String(v)))||''
       };
     }else{
       if(c.length<15)return;
@@ -6370,7 +6389,8 @@ function parsePaste(text){
         prod_code:c[3].trim(), prod_name:c[4].trim(), hoki:c[5].trim(),
         mat_code:c[6].trim(), mat_name:c[7].trim(), mat_type:c[8].trim(),
         plan_qty:num(c[9]), actual_qty:num(c[10]), diff:num(c[11]), mat_unit:c[12].trim(),
-        proc_sub1:c[13].trim(), proc_sub2:c[14].trim()
+        proc_sub1:c[13].trim(), proc_sub2:c[14].trim(),
+        _qtyBad:[c[9],c[10]].find(v=>String(v||'').trim() && !/^-?[\d.,\s]+$/.test(String(v)))||''
       };
     }
     // ── 공정 정규화 : MES가 proc_sub1을 비운 채 내보내는 행 자동 보정 ──
@@ -6391,6 +6411,22 @@ function parsePaste(text){
         LAST_PARSE_ISSUES.blank.push(`${r.work_date} ${r.team} ${r.prod_code} ${r.prod_name} · 공정"${r.process}" : ${r.proc_sub1}/${r.proc_sub2}`);
       }
     }
+    /* 양식 이상 감지 — 열이 밀리거나 MES 화면 문구가 섞여 들어오면 여기서 걸린다.
+       막지는 않고 확인창에서 예/아니오를 묻는다(정상인데 막히면 업무가 멈추므로). */
+    (function(){
+      const nm=String(r.prod_name||''), mn=String(r.mat_name||'');
+      const pc=String(r.prod_code||''), mc=String(r.mat_code||'');
+      const add=(why,val)=>{ LAST_PARSE_ISSUES.oddCnt=(LAST_PARSE_ISSUES.oddCnt||0)+1;
+        if(LAST_PARSE_ISSUES.odd.length<10)
+          LAST_PARSE_ISSUES.odd.push(`${r.work_date} · ${why} : "${String(val).slice(0,30)}"`); };
+      if(/\bMES\b/i.test(nm)||/\bMES\b/i.test(mn)) add('품명에 화면 문구(MES)', nm||mn);
+      if(nm && /^[\d.,\s-]+$/.test(nm)) add('품명 자리에 숫자만', nm);
+      if(mn && /^[\d.,\s-]+$/.test(mn)) add('자재명 자리에 숫자만', mn);
+      if(pc && !/^\d{4,}$/.test(pc))     add('제품코드가 숫자가 아님', pc);
+      if(mc && !/^\d{4,}$/.test(mc))     add('자재코드가 숫자가 아님', mc);
+      if(r._qtyBad)                       add('수량 자리에 문자', r._qtyBad);
+    })();
+    delete r._qtyBad;
     /* 팀 검증 — 통과한 행만 올린다 */
     if(!TEAM_OK.test(String(r.team||''))){
       if(LAST_PARSE_ISSUES.badTeam.length<8)
@@ -6681,9 +6717,14 @@ async function openDay(date, team){
         sb.from('t_cl_mh').select('*').eq('work_date',date).eq('team',team)
       ]);
       CUR_DAY.stdTime=stRes.data||[];
+      /* 일자별 기준시간 — 공정마다 가동시간이 달라 설정값(고정)만으로는 맞지 않는다.
+         그날 입력한 값이 있으면 그것을 우선한다. 저장소는 t_app_config. */
+      try{ const {data:ls}=await sb.rpc('get_config',{p_key:lineStdKey(date,team)});
+        CUR_DAY.lineStd=ls?JSON.parse(ls):{};
+      }catch(_){ CUR_DAY.lineStd={}; }
       const mhMap={}; (mhRes.data||[]).forEach(m=>{mhMap[m.prod_code]={mh:m.mh,note:m.note};});
       CUR_DAY.mhMap=mhMap;
-    }catch(e){ CUR_DAY.stdTime=[]; CUR_DAY.mhMap={}; }
+    }catch(e){ CUR_DAY.stdTime=[]; CUR_DAY.mhMap={}; CUR_DAY.lineStd={}; }
   }catch(e){ toast('조회 실패: '+(e.message||e),'err'); return; }
 
   // 팀별 분기: 생산2팀은 전용 렌더
@@ -6771,7 +6812,7 @@ function renderClosing2(){
 
   let T={std:0,planH:0,actH:0,planQ:0,actQ:0,mh:0};
   const rows=lineNames.map((name,i)=>{
-    const st=stdMap[name]||{std:0};
+    const st=lineStdOf(name, stdMap);
     const planH=(runByLine[name]||0)/60;          // 계획 가동시간 = run 합(작업시간)
     const stopH=((planStopByLine[name]||0)+(unplanStopByLine[name]||0))/60;
     const actH=Math.max(planH-stopH,0);           // 실적 가동시간 = 계획 - 정지
@@ -6784,7 +6825,7 @@ function renderClosing2(){
     T.std+=st.std; T.planH+=planH; T.actH+=actH; T.planQ+=q.plan; T.actQ+=q.actual; T.mh+=q.mh;
     return `<tr>
       <td class="l"><span class="t2-lno">L${i+1}</span> ${name}</td>
-      <td class="mono">${st.std||'–'}</td>
+      <td class="mono">${stdCell(name, st)}</td>
       <td class="mono">${planH?planH.toFixed(1):'–'}</td>
       <td class="mono">${actH?actH.toFixed(1):'–'}</td>
       <td class="mono">${planEff?planEff.toFixed(1)+'%':'–'}</td>
@@ -7659,6 +7700,50 @@ function packDayTotals(){
    ════════════════════════════════════════════════════════════════════ */
 /* 메모 캐시 키에는 이 함수가 읽는 모든 소스를 넣어야 한다.
    rawAllRows 를 빼먹어, 원료 총투입이 늦게 도착해도 옛 값이 그대로 나왔다. */
+/* ════════════════════════════════════════════════════════════════════
+   일자별 라인 기준시간 — ① 라인별 가동요약에서 직접 입력
+   ── 설정(⏱ 생산기준시간)은 표준값, 여기 입력값은 그날만 적용되는 값이다.
+   ── 저장소 : t_app_config (get_config/set_config) — 새 테이블 불필요
+   ════════════════════════════════════════════════════════════════════ */
+/* 기준시간 칸 — 그날 입력값은 노란 배경으로 구분한다 */
+function stdCell(key, st){
+  const k=String(key).replace(/"/g,'&quot;');
+  const v=st.std>0?String(st.std):'';
+  const tip=st.day?`이 날짜에 직접 입력한 기준시간입니다. 비우면 설정(⏱ 생산기준시간) 표준값으로 돌아갑니다.`
+                  :`설정(⏱ 생산기준시간)의 표준값입니다. 여기에 입력하면 이 날짜만 바뀝니다.`;
+  return `<input class="inp-cell std-cell${st.day?' day':''}" type="number" step="0.1" min="0"
+    value="${v}" placeholder="–" title="${tip}" data-line="${k}"
+    onchange="saveLineStd(this.dataset.line, this.value)"
+    ${CUR_DAY.locked?'disabled':''}>`;
+}
+function lineStdKey(date,team){ return 'linestd_'+String(date)+'_'+String(team); }
+/* 그날 입력값 우선, 없으면 설정 표준값 */
+function lineStdOf(key, stdMap){
+  const d=(CUR_DAY.lineStd||{})[key];
+  if(d!=null && d!=='') return {std:Number(d)||0, day:true};
+  const base=String(key).split('#')[0];
+  const st=(stdMap&&(stdMap[key]||stdMap[base]))||{std:0};
+  return {std:Number(st.std)||0, day:false};
+}
+async function saveLineStd(key, val){
+  if(CUR_DAY.locked){ toast('결재 진행중이라 수정할 수 없습니다','err'); return; }
+  const {date,team}=CUR_DAY;
+  const m=Object.assign({}, CUR_DAY.lineStd||{});
+  const v=String(val==null?'':val).trim();
+  if(v==='' ) delete m[key]; else m[key]=Number(v)||0;
+  CUR_DAY.lineStd=m;
+  try{
+    const {error}=await sb.rpc('set_config',{p_key:lineStdKey(date,team),
+      p_value:JSON.stringify(m), p_by:(S.user&&S.user.name)||'-'});
+    if(error)throw error;
+    toast(v===''?'기준시간 초기화 (설정값 사용)':`기준시간 ${v}시간 저장`,'ok');
+    rerenderClosing();
+  }catch(e){ toast('기준시간 저장 실패: '+(e.message||e),'err'); }
+}
+/* 분체배합 공정 행 — 분체 원료는 EP 공정에도, 분체배합 공정에도 기록돼 이중으로 잡힌다.
+   원료(1번대) 합산에서는 분체배합 공정 행을 제외한다. */
+function isPowderRow(r){ return /분체/.test(String(r&&r.proc_sub2||'')); }
+function isPowderLine(name){ return /분체/.test(String(name||'')); }
 /* EP 공정 행 — 'EP' 공정의 투입 실적(부자재 제외). 리싸이클은 재투입이라 제외. */
 function isEpRow(r){
   const p=String(r&&r.proc_sub2||'').trim();
@@ -7676,15 +7761,18 @@ function dayRawCalc(){
     const p=n=>String(n).padStart(2,'0');
     return `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}`; })();
   const W=UW_MAP||{};
-  let rawPlan=0, rawAct=0, packKg=0, packEa=0, eaMiss=0;
+  let rawPlan=0, rawAct=0, packKg=0, packEa=0, eaMiss=0, powderRaw=0, powderAll=0;
   const rawByPlan={}, packByPlan={}, skuSet={}, epDayByPlan={};
   rows.forEach(r=>{
     const mc=String(r.mat_code||''), c=mc[0];
     const pl=Number(r.plan_qty)||0, aq=Number(r.actual_qty)||0;
     const pn=String(r.plan_no||'');
     if(c==='1'){
-      rawPlan+=pl; rawAct+=aq;
-      if(pn && aq>0) rawByPlan[pn]=(rawByPlan[pn]||0)+aq;
+      if(isPowderRow(r)){ powderRaw+=aq; }          // 분체배합 공정 원료 — EP 쪽에 이미 잡혀 제외
+      else{
+        rawPlan+=pl; rawAct+=aq;
+        if(pn && aq>0) rawByPlan[pn]=(rawByPlan[pn]||0)+aq;
+      }
     }
     if(pn && aq>0 && isEpRow(r)) epDayByPlan[pn]=(epDayByPlan[pn]||0)+aq;
   });
@@ -7714,7 +7802,9 @@ function dayRawCalc(){
     /* 코터 산출 = 진공코터 공정 투입 자재 합(EP키블+분체+오일, 부자재·리싸이클 제외) — 계획번호 전량 */
     { const ps=String(r.proc_sub2||'');
       if(/진공코터/.test(ps) && !/리싸이클/.test(ps) && c!=='5' && aq>0) coatAllByPlan[pn]=(coatAllByPlan[pn]||0)+aq; }
-    if(c==='1'){ rawAllByPlan[pn]=(rawAllByPlan[pn]||0)+aq; rawAll+=aq;
+    if(c==='1'){
+      if(isPowderRow(r)){ powderAll+=aq; return; }   // 분체배합 공정 원료 제외 (이중 집계 방지)
+      rawAllByPlan[pn]=(rawAllByPlan[pn]||0)+aq; rawAll+=aq;
       planAllByPlan[pn]=(planAllByPlan[pn]||0)+(Number(r.plan_qty)||0); return; }
     if(c!=='6' || !/포장/.test(String(r.proc_sub2||''))) return;
     if(aq<=0) return;
@@ -7782,7 +7872,7 @@ function dayRawCalc(){
       const co=coatAllByPlan[pn]||0, pk=packRawByPlan[pn]||0;
       if(co>0 && pk>co*1.005) overList.push({plan_no:pn, out:co, pack:pk, eff:pk/co*100}); } });
   overList.sort((a,b)=>(b.pack-b.out)-(a.pack-a.out));
-  const V={rawPlan, rawAct, rawAll, proRateOk, epMode, baseRaw, ovenRaw, ovenPack, ovenCnt, planEP, coatOut, coatCnt, overList, shareMin, planDone, planGoing, goingList, elapsed, proRateErr:(CUR_DAY.planErr||''), packKg, packEa, eaMiss, lastDate,
+  const V={rawPlan, rawAct, rawAll, proRateOk, epMode, baseRaw, powderRaw, powderAll, ovenRaw, ovenPack, ovenCnt, planEP, coatOut, coatCnt, overList, shareMin, planDone, planGoing, goingList, elapsed, proRateErr:(CUR_DAY.planErr||''), packKg, packEa, eaMiss, lastDate,
     pending:(CUR_DAY.planRows==null),
     planCnt:planKeys.length, packPlanCnt:Object.keys(packByPlan).length,
     noPackKg, noPackCnt, noPackList, doneKg, doneCnt, rawByPlan, packByPlan, d8, nx};
@@ -7859,7 +7949,8 @@ function scPackRawCard(){
     + (V.noPackCnt>0 ? `\n\n미포장 ${V.noPackCnt}건 · 원료 ${fmt1(V.noPackKg)}kg — 아직 포장이 시작되지 않았습니다. 잔여 사유는 여기서 찾으세요.` : '\n모든 계획번호가 포장에 들어갔습니다.')
     + (V.eaMiss>0 ? `\n⚠ 개당중량 미등록 ${V.eaMiss}품번은 EA 환산에서 제외했습니다.` : '');
   const tipA=tip.replace(/"/g,'&quot;');
-  return `<div class="sc o"><div class="l">당일 포장실적<span style="font-size:9px;color:#98a2b3;font-weight:700"> (원료사용량기준)</span></div>
+  return `<div class="sc o"><div class="l">당일 포장실적<span style="font-size:9px;color:#98a2b3;font-weight:700"> (원료사용량기준)</span>
+      <span class="sc-why">그 원료가 포장까지 간 진척도 · 누적</span></div>
     <div class="v mono sc-dual" title="${tipA}">${t>=100?t.toFixed(0):t.toFixed(1)}<span class="u">ton</span>
       ${V.packEa>0?`<span class="sc-slash">/</span><span class="sc-rate" style="color:#b45309;font-size:15px">${fmt(Math.round(V.packEa))} EA</span>`:''}</div>
     <div class="sub" title="${tipA}">${V.epMode?'EP원료':'원료'} ${rt>=100?rt.toFixed(0):rt.toFixed(1)}<span class="u">t</span>
@@ -7910,7 +8001,8 @@ function scPackCard(DR){
       + (P.eaMiss>0?`\n⚠ 개당중량 미등록 ${P.eaMiss}개 품번 ${fmt1(P.eaMissKg)}kg 은 EA 환산에서 제외됐습니다.`:'')
     : `코터·오븐 산출 ${fmt(Math.round(DR.pack_base||0))}kg 대비 포장 완료 비율입니다.`;
   const tipA=tip.replace(/"/g,'&quot;');
-  return `<div class="sc o"><div class="l">당일 포장생산실적<span style="font-size:9px;color:#98a2b3;font-weight:700"> (일자 기준)</span></div>
+  return `<div class="sc o"><div class="l">당일 포장생산실적<span style="font-size:9px;color:#98a2b3;font-weight:700"> (일자 기준)</span>
+      <span class="sc-why">그날 포장공정 실적만</span></div>
       <div class="v mono sc-dual" title="${tipA}">${t>=100?t.toFixed(0):t.toFixed(1)}<span class="u">ton</span>
         ${eaTxt?`<span class="sc-slash">/</span><span class="sc-rate" style="color:#b45309;font-size:15px">${eaTxt}</span>`:''}</div>
       <div class="sc-sub" title="${tipA}">${sub}${P&&P.eaMiss>0?`<span class="sc-dot">·</span><span style="color:#b42318" title="개당중량 미등록 ${P.eaMiss}품번">EA 미환산 ${P.eaMiss}</span>`:''}</div></div>`;
@@ -8144,6 +8236,7 @@ function closeNotePop(save){
   window.removeEventListener('scroll', npPlace, true);
   window.removeEventListener('resize', npPlace);
 }
+const OVEN_STD_YIELD=80;      // 오븐 기본 건조수율(%) — 중간 계근이 없어 기본값으로 산출을 환산한다
 const OVEN_BASE_YIELD=80.7;   // 오븐 제품 기본(가상) 최종완료수율 — 설계수율 마스터 등록 전 임시 기준
 /* 스코어카드 : 원료 사용실적을 건조경로(코터 / 오븐)로 나눠 본다.
    코터는 EP 산출을 실측하고, 오븐은 계량 설비가 없어 포장까지 내려가 본다.
@@ -8211,9 +8304,10 @@ function rawRouteTotals(){
     R.coat.resid = R.epMode ? 0 : Math.max(R.coat.raw - R.coat.rawYS, 0);
   }else{ R.coat.rawYS = R.coat.raw; R.coat.resid = 0; }
   R.coat.rate = R.coat.raw>0 ? R.coat.out /R.coat.raw*100 : null;
-  /* 오븐 = 산출 계근 설비가 없어 포장해야 결과를 안다 → 가정 수율을 쓰지 않는다.
-     카드는 원료 사용실적만, 결과(최종수율 = 포장 ÷ 원료)는 포장 카드에서 본다. */
-  R.oven.rate = null;
+  /* 오븐 = 중간 계근이 없어 실측 산출을 낼 수 없다 → 기본수율로 환산해 보여준다.
+     코터 원료 + 오븐 원료 = 당일 원료(카드1) 가 항상 성립하도록 코터는 나머지 전부로 잡는다. */
+  R.oven.std  = R.oven.raw*OVEN_STD_YIELD/100;
+  R.oven.rate = R.oven.raw>0 ? OVEN_STD_YIELD : null;
   R.coat.packEff = R.coat.out>0 ? R.coat.pack/R.coat.out*100 : null;
   R.oven.packRate = R.oven.raw>0 ? R.oven.pack/R.oven.raw*100 : null;
   R.coat.packRate = R.coat.raw>0 ? R.coat.pack/R.coat.raw*100 : null;
@@ -8233,28 +8327,30 @@ function rawRouteTotals(){
 function scRawRouteCard(kind, R){
   const on=(kind==='coat');
   const d=R?(on?R.coat:R.oven):null;
-  const sub2=on?'EP·코터 실적반영':'오븐 · 원료 기준';
-  const val=d?(on?d.out:d.raw):0;   // 오븐은 원료 사용실적 자체를 표시
+  const sub2=on?'EP·코터 실적반영':`오븐 · 기본수율 ${OVEN_STD_YIELD}%`;
+  const val=d?(on?d.out:(d.std||0)):0;   // 오븐은 원료 × 기본수율 = 환산 산출
   const raw=d?d.raw:0;
   const rate=d?d.rate:null;
-  const band=on?[70,90]:[0,999];
+  const band=[70,90];
   const col=(rate==null)?'var(--mut)':(!on)?'#5b6675':((rate>=band[0]&&rate<=band[1])?'var(--grn)':(rate>band[1]?'#7fc99a':'#e8918c'));
   const t=val/1000;
   const tip=!d||!d.n
     ? `당일(계획번호 앞 8자리 = ${CUR_DAY.date}) ${on?'코터':'오븐'} 경로 계획번호가 없습니다.\n포장만 진행한 날이면 0 이 정상입니다 — 원료는 그 계획번호를 만든 날에 이미 잡혔습니다.`
     : (on
       ? (R&&R.epMode?`당일 EP 계획번호 ${d.n}건의 진공코터 산출 × 당일 EP 몫 = ${fmt1(d.out)}kg\n(코터 산출 = 진공코터 투입 EP키블+분체+오일. 날짜가 아니라 같은 계획번호로 맞춰 원료·포장과 짝이 맞습니다)\n\n`:`당일 진공코터 공정 실적 ${fmt1(d.out)}kg\n(① 라인별 요약의 진공코터 실적과 같은 값입니다)\n\n`)+`분모 = ${R&&R.epMode?'당일 EP 몫 원료':'당일 원료실적'} ${fmt1(R?R.dayRawTotal:0)}kg − 오븐 원료 ${fmt1(R?R.oven.raw:0)}kg = ${fmt1(d.raw)}kg\n오븐으로 간 원료만 빼고 나머지는 전부 코터로 봅니다.\n\n달성률 = 코터 산출 ÷ 코터 원료 · 정상 70~90%${d.resid>50?`\n\n이 중 ${fmt1(d.resid)}kg 은 그날 포장을 시작하지 않아 ②-1 에는 아직 안 잡힌 계획번호 몫입니다.`:''}`
-      : `오븐 원료 사용실적 ${fmt1(d.raw)}kg\n`
-        + (R&&R.epMode?`원료 = 당일 EP 를 돌린 오븐 계획번호 ${d.n}건의 당일 몫\n`:'')
-        + `\n오븐은 중간 계근 설비가 없어 산출을 알 수 없습니다 — 포장이 끝나야 결과가 확정됩니다.\n`
-        + `가정 수율은 쓰지 않습니다. 결과는 포장 카드의 '오븐 최종수율(포장 ÷ 원료)'에서 확인하세요.\n`
-        + `현재 포장 ${fmt1(d.pack||0)}kg (${d.packRate==null?'–':d.packRate.toFixed(1)+'%'})`);
+      : `오븐 산출 ${fmt1(d.std||0)}kg = 오븐 원료 ${fmt1(d.raw)}kg × 기본수율 ${OVEN_STD_YIELD}%\n`
+        + `오븐은 중간 계근 설비가 없어 실측 산출을 낼 수 없습니다. 기본수율로 환산한 값입니다.\n`
+        + `오븐 원료 = 당일 원료 ${fmt1(R?R.dayRawTotal:0)}kg − 코터 원료 ${fmt1(R?R.coat.raw:0)}kg\n`
+        + `  (코터 원료 + 오븐 원료 = 카드1 당일 원료 와 항상 일치합니다)\n\n`
+        + `실제 결과 : 현재 포장 ${fmt1(d.pack||0)}kg (원료 대비 ${d.packRate==null?'–':d.packRate.toFixed(1)+'%'})\n`
+        + `기본수율 변경은 코드의 OVEN_STD_YIELD 값`);
   return `<div class="sc g2" title="${tip.replace(/"/g,'&quot;')}">
-    <div class="l">당일 원료사용실적<span style="font-size:9px;color:#98a2b3;font-weight:700"> (${sub2})</span></div>
+    <div class="l">당일 원료사용실적<span style="font-size:9px;color:#98a2b3;font-weight:700"> (${sub2})</span>
+      <span class="sc-why">${on?'코터 실적 반영 · 오븐 제외':`전체 원료 − 코터 · 기본수율 ${OVEN_STD_YIELD}% 환산`}</span></div>
     <div class="v mono sc-dual">${t>=100?t.toFixed(0):t.toFixed(1)}<span class="u">ton</span>
       <span class="sc-slash">/</span>
-      <span class="sc-rate" style="color:${col}${on?'':';font-size:12px;font-weight:700'}">${on?(rate==null?'–':rate.toFixed(1)+'%'):'포장 후 확정'}</span></div>
-    <div class="sub">${on?`코터산출 ${fmt(Math.round(val))}<span class="u">kg</span>`:`원료 ${fmt(Math.round(raw))}<span class="u">kg</span><span class="sc-dot">·</span>산출 계근 없음`}${on?`<span class="sc-dot">·</span>원료 ${fmt(Math.round(raw))}<span class="u">kg</span>`:''}
+      <span class="sc-rate" style="color:${col}">${rate==null?'–':rate.toFixed(1)+'%'}${on?'':'<span style="font-size:9px;font-weight:700;color:#98a2b3"> 기본</span>'}</span></div>
+    <div class="sub">${on?`코터산출 ${fmt(Math.round(val))}<span class="u">kg</span>`:`환산산출 ${fmt(Math.round(val))}<span class="u">kg</span>`}<span class="sc-dot">·</span>원료 ${fmt(Math.round(raw))}<span class="u">kg</span>
       ${on&&R&&!R.ok?`<span class="sc-dot">·</span><span style="color:#b42318" title="코터 ${fmt1(R.coat.raw)} + 오븐 ${fmt1(R.oven.raw)} = ${fmt1(R.total)}kg 이 당일 원료실적 ${fmt1(R.dayRaw)}kg 과 어긋납니다.">⚠ ${fmt(Math.round(Math.abs(R.gap)))}</span>`:''}</div></div>`;
 }
 /* 생산2팀 전용 스코어카드 — 코터·오븐 경로 구분이 없는 플랫폼 */
@@ -8295,7 +8391,7 @@ function scoreRow2(DR, totLoss, totScrap){
     ${SHOW_PACK_DAY_CARD?scPackCard(DR):''}
     <div class="sc"><div class="l">완제품 SKU</div><div class="v mono">${finCnt}</div>
       <div class="sc-sub">반제품 ${semiCnt}종</div></div>
-    <div class="sc r"><div class="l">로스금액</div><div id="scLossBox">${scWon(totLoss)}</div></div>
+    <div class="sc r"><div class="l">로스금액<span class="sc-why">③ 원부자재 로스 집계</span></div><div id="scLossBox">${scWon(totLoss)}</div></div>
     ${SHOW_SCRAP_CARD?`<div class="sc"><div class="l">스크랩 건수</div><div class="v mono" id="scScrapV">${totScrap}</div>
       <div class="sc-sub" id="scScrapSub">로스 등록 건수</div></div>`:''}
   </div>`;
@@ -8314,7 +8410,8 @@ function scoreRow(DR, totLoss, totScrap){
       const T=(v)=>{const t=(Number(v)||0)/1000; return t>=100?t.toFixed(0):t.toFixed(1);};
       const ex=pl>0?ac/pl*100:null;
       const bad=(ex!=null&&(ex<90||ex>110));
-      return `<div class="sc k" title="${EPm?`조업일 ${CUR_DAY.date} 에 EP 를 생산한 계획번호의 원료(자재코드 1번대) — 당일 EP 몫입니다.&#10;이 카드부터 포장 카드까지 모두 같은 계획번호·같은 몫으로 계산합니다.&#10;계획 ${fmt1(pl)}kg → 실적 ${fmt1(ac)}kg&#10;참고 : 이날 계량한 원료 ${fmt1(V.rawAct)}kg (계량 시점 차이로 다를 수 있음)`:`조업일 ${CUR_DAY.date} 07:00 ~ 익일 06:59 에 투입된 원부재료(자재코드 1번대)입니다.&#10;계획 ${fmt1(pl)}kg → 실적 ${fmt1(ac)}kg&#10;${V?'작업일자 기준 집계 — 계획번호 발행일과 무관하게 그날 실제로 쓴 원료입니다.':'※ 당일 원본 로딩 전이라 계획번호 기준값을 임시 표시합니다.'}`}"><div class="l">당일 원료사용계획${EPm?'<span style="font-size:9px;color:#98a2b3;font-weight:700"> (EP 생산기준)</span>':''}</div>
+      return `<div class="sc k" title="${EPm?`조업일 ${CUR_DAY.date} 에 EP 를 생산한 계획번호의 원료(자재코드 1번대) — 당일 EP 몫입니다.&#10;이 카드부터 포장 카드까지 모두 같은 계획번호·같은 몫으로 계산합니다.&#10;계획 ${fmt1(pl)}kg → 실적 ${fmt1(ac)}kg&#10;참고 : 이날 계량한 원료 ${fmt1(V.rawAct)}kg (계량 시점 차이로 다를 수 있음)`:`조업일 ${CUR_DAY.date} 07:00 ~ 익일 06:59 에 투입된 원부재료(자재코드 1번대)입니다.&#10;계획 ${fmt1(pl)}kg → 실적 ${fmt1(ac)}kg&#10;${V?'작업일자 기준 집계 — 계획번호 발행일과 무관하게 그날 실제로 쓴 원료입니다.':'※ 당일 원본 로딩 전이라 계획번호 기준값을 임시 표시합니다.'}`}"><div class="l">당일 원료사용계획${EPm?'<span style="font-size:9px;color:#98a2b3;font-weight:700"> (EP 생산기준)</span>':''}
+      <span class="sc-why">이 날 EP 에 투입된 원료 · 분체공정 제외</span></div>
       <div class="v mono">${T(pl)}<span class="u">ton</span></div>
       <div class="sub">원료 ${fmt(Math.round(pl))}<span class="u">kg</span><span class="sc-dot">·</span>계획 ${fmt(cnt)}건</div>
       ${ex!=null?`<div class="sub" style="margin-top:1px;color:${bad?'#b42318':'#6b7280'}" title="실적 ${fmt1(ac)}kg ÷ 계획 ${fmt1(pl)}kg&#10;차이 ${fmt1(Math.abs(pl-ac))}kg">실행률 ${ex.toFixed(1)}%${bad?` ⚠ 차이 ${fmt(Math.round(Math.abs(pl-ac)/100)/10)}t`:''}</div>`:''}
@@ -8325,7 +8422,7 @@ function scoreRow(DR, totLoss, totScrap){
     ${scRawRouteCard('oven', R)}
     ${scPackRawCard()}
     ${SHOW_PACK_DAY_CARD?scPackCard(DR):''}
-    <div class="sc r"><div class="l">로스금액</div><div id="scLossBox">${scWon(totLoss)}</div></div>
+    <div class="sc r"><div class="l">로스금액<span class="sc-why">③ 원부자재 로스 집계</span></div><div id="scLossBox">${scWon(totLoss)}</div></div>
     ${SHOW_SCRAP_CARD?`<div class="sc"><div class="l">스크랩 건수</div><div class="v mono" id="scScrapV">${totScrap}</div>
       <div class="sc-sub" id="scScrapSub">로스 등록 건수</div></div>`:''}
   </div>`;
@@ -8376,7 +8473,9 @@ function buildPackSection(){
     const done=manDone||(achC!=null&&achC>=PK_DONE);
     // 생산완료 버튼 노출 : 완결선(95%)이 아니라 PK_SHOW(98%) 미만이면 무조건 보인다.
     // 96~98% 구간은 "완결로 잡히지만 잔량이 남은" 회색지대라 현장이 직접 닫을 수 있어야 한다.
-    const showDone=!manDone && achC!=null && achC<PK_SHOW;
+    /* 계획(분모)을 못 잡아 수율이 없는 건도 '더 포장 안 함' 처리를 해야 한다.
+       예전에는 achC!=null 조건 때문에 그런 건에서 버튼이 사라졌다. */
+    const showDone=!manDone && (achC==null || achC<PK_SHOW);
     // 오븐 전용 : 설계수율(기준 건조수율) 대비 편차
     const ovStd=(g.base_type==='오븐') ? CUR_DAY.dy[g.base_code] : null;
     const ovGap=(ovStd!=null&&achC!=null) ? (achC-Number(ovStd)) : null;
@@ -8395,7 +8494,7 @@ function buildPackSection(){
             ${manDone
               ? `<div class="pk-done" title="현장에서 생산완료로 처리한 계획번호입니다. 누계 포장수율 ${achC==null?'–':achC.toFixed(1)+'%'} · 잔여 ${fmt1(rest)}kg 은 더 포장하지 않는 것으로 봅니다.">✓ 생산완료</div>
                  <button class="pk-dbtn off" onclick="togglePlanDone('${g.plan_no}','${g.base_code}')" title="생산완료를 해제하고 다시 진행중으로 돌립니다">해제</button>`
-              : (achC==null?'':`${done
+              : (achC==null?`${showDone?`<button class="pk-dbtn" onclick="togglePlanDone('${g.plan_no}','${g.base_code}')" title="계획(분모)을 잡지 못해 수율이 나오지 않는 건입니다. 더 포장하지 않을 건이면 생산완료로 처리하세요.">생산완료 처리</button>`:''}`:`${done
                 ? `<div class="pk-done" title="누계 포장수율 ${achC.toFixed(1)}% — 이 계획번호는 포장이 마무리된 것으로 봅니다.">✓ 완결</div>`
                 : `<div class="pk-going" title="누계 포장수율 ${achC.toFixed(1)}%. ${pb.src==='edit'?'수정 계획':(pb.src==='mes'?'MES 계획':(g.base_match==='proc'?baseTypeLabel(g)+' 투입':(isT2()?'원료 투입실적':'코터·오븐 산출')))} 대비 ${fmt1(rest)}kg 이 아직 포장되지 않았습니다. 익일 포장이 이어질 계획이면 다음 일보에서 누계가 올라갑니다.">▷ 진행중 · 잔여 ${fmt1(rest)}kg</div>`}
                 ${showDone?`<button class="pk-dbtn" onclick="togglePlanDone('${g.plan_no}','${g.base_code}')" title="누계 포장수율 ${achC.toFixed(1)}% · 잔여 ${fmt1(rest)}kg — 더 포장할 물량이 없으면 생산완료로 처리하세요. 진행중 목록과 미포장 잔량에서 빠집니다.&#10;입력·수정을 막지는 않습니다.">생산완료 처리</button>`:''}`)}
@@ -8652,7 +8751,10 @@ function buildSection2(){
   const isSemi=(o)=>{ if(o&&typeof o==='object'){ if(o.kind==='semi'||o.kind==='반제품')return true; if(o.kind==='fin'||o.kind==='완제품')return false; return String(o.prod_code||'')[0]==='6'; } return String(o||'')[0]==='6'; };
   const kindOrders=(orders||[]).filter(o=>T2_ORD==='fin'?isFin(o):isSemi(o));
   const byProc={};
-  kindOrders.forEach(o=>{ const k=(o.proc_sub1||'')+'/'+(o.proc_sub2||''); (byProc[k]=byProc[k]||[]).push(o); });
+  /* 분체배합은 코팅분말을 만드는 보조 공정이라 완제품/반제품 오더 집계에서 뺀다 */
+  kindOrders.forEach(o=>{ const k=(o.proc_sub1||'')+'/'+(o.proc_sub2||'');
+    if(isPowderLine(k)) return;
+    (byProc[k]=byProc[k]||[]).push(o); });
   // 진공코터 공정이 있는 팀에서만 코터 관련 안내를 노출 (생산2팀은 코터가 없음)
   const hasCoat=(orders||[]).some(o=>/진공코터|오븐/.test(String(o.proc_sub2||'')));
   const procs=Object.keys(byProc)
@@ -10182,6 +10284,7 @@ function renderClosing(){
                 : kind==='semi' ? (Number(l.semi_plan||0)>0)
                 : (Number(l.plan_sum||0)>0);
       if(!has) return;
+      if(isPowderLine(base)) return;   // 분체배합 제외
       allowBase.add(base);
       if(HOKI_SPLIT.includes(base)){
         // 호기 분리 라인은 계획에 등장한 호기들을 모두 자리 잡아둔다
@@ -10193,6 +10296,7 @@ function renderClosing(){
     // 가동시간은 '이 탭에 속한 라인'에 대해서만 행을 만든다
     Object.keys(runByLine).forEach(k=>{
       const [b]=hkSplit(k);
+      if(isPowderLine(b)) return;      // 분체배합 제외
       if(!allowBase.has(b)) return;
       if(!agg[k])agg[k]={plan:0,act:0,cnt:0,mh:0};
     });
@@ -10214,7 +10318,7 @@ function renderClosing(){
     if(!keys.length)return `<tr><td colspan="13" style="color:var(--mut);padding:16px">${kind==='fin'?'완제품':kind==='semi'?'반제품':'데이터'} 없음</td></tr>`;
     return keys.map((k,i)=>{
       const a=agg[k]; const [kLine,kHoki]=hkSplit(k);
-      const st=stdMap[k]||stdMap[kLine]||{std:0};
+      const st=lineStdOf(k, stdMap);
       const planH=(runByLine[k]||0)/60;                 // 계획 가동시간 = run 합
       const stopH=(stopByLine[k]||0)/60;
       const actH=Math.max(planH-stopH,0);               // 실적 가동시간 = 계획 - 정지
@@ -10226,7 +10330,7 @@ function renderClosing(){
       const idle=(a.plan<=0&&a.act<=0&&!(runByLine[k]>0));
       return `<tr${idle?' style="background:#fafbfc"':''}>
         <td class="l"><span class="t2-lno">L${i+1}</span> ${kLine}${kHoki?` <span class="hk-tag">${kHoki}호기</span>`:''}${idle?' <span class="idle-tag" title="계획은 있으나 실적·가동시간 기록이 없습니다">미가동</span>':''}</td>
-        <td class="mono">${st.std||'–'}</td>
+        <td class="mono">${stdCell(k, st)}</td>
         <td class="mono">${planH?planH.toFixed(1):'–'}</td>
         <td class="mono">${actH?actH.toFixed(1):'–'}</td>
         <td class="mono">${planEff?planEff.toFixed(1)+'%':'–'}</td>
@@ -10686,6 +10790,9 @@ function overnightBadge(t){
    ── 시간대를 바꾸려면 BREAK_WINDOWS 만 고치면 된다. 끄려면 AUTO_BREAK=false.
    ════════════════════════════════════════════════════════════════════ */
 const AUTO_BREAK=true;
+/* 자동 반영 대상 라인 — 공정마다 휴게 운영이 달라 전 라인 일괄 적용은 맞지 않는다.
+   주식/포장만 자동으로 넣고, 나머지는 현장이 직접 등록한다. */
+const AUTO_BREAK_LINES=['주식/포장'];
 const BREAK_WINDOWS=[
   {s:'10:00',e:'10:15',n:'오전 휴식'},
   {s:'12:00',e:'13:00',n:'점심'},
@@ -10722,6 +10829,7 @@ function dtWithBreaks(list){
     else stops.push({ln, hoki:String(t.hoki||'').trim(), g}); });
   const add=[]; let n=0;
   Object.keys(runs).forEach(k=>{ const R=runs[k]; const ln=R.s1+'\u0001'+R.s2;
+    if(!AUTO_BREAK_LINES.includes(R.s1+'/'+R.s2)) return;   // 주식/포장 외에는 수동 등록
     const holes=merge(stops.filter(x=>x.ln===ln && (!x.hoki||!R.hoki||x.hoki===R.hoki)).map(x=>x.g.slice()));
     merge(R.iv).forEach(([ra,rb])=>{
       BW.forEach(([ba,bb,nm])=>{ const a=Math.max(ra,ba), b=Math.min(rb,bb); if(b<=a) return;
