@@ -1112,7 +1112,7 @@ body.rpt-resizing{user-select:none;cursor:ew-resize}
 <div id="login">
   <div class="loginbox">
     <h2>일일 생산마감 관리표</h2>
-    <div class="en">DAILY PRODUCTION CLOSING · 하림펫푸드 <span style="opacity:.55;font-size:9.5px;letter-spacing:0" title="배포 버전 — 새로고침 후에도 이 값이 그대로면 캐시가 남은 것입니다">v2026.11.29b</span></div>
+    <div class="en">DAILY PRODUCTION CLOSING · 하림펫푸드 <span style="opacity:.55;font-size:9.5px;letter-spacing:0" title="배포 버전 — 새로고침 후에도 이 값이 그대로면 캐시가 남은 것입니다">v2026.11.29d</span></div>
     <div class="field" id="fieldSelect">
       <label>이름</label>
       <select id="loginName"><option value="">불러오는 중…</option></select>
@@ -1149,7 +1149,7 @@ body.rpt-resizing{user-select:none;cursor:ew-resize}
   <div class="logo">H</div>
   <div>
     <h1>생산마감 관리시스템</h1>
-    <div class="en">DAILY PRODUCTION CLOSING · 하림펫푸드 <span style="opacity:.55;font-size:9.5px;letter-spacing:0" title="배포 버전 — 새로고침 후에도 이 값이 그대로면 캐시가 남은 것입니다">v2026.11.29b</span></div>
+    <div class="en">DAILY PRODUCTION CLOSING · 하림펫푸드 <span style="opacity:.55;font-size:9.5px;letter-spacing:0" title="배포 버전 — 새로고침 후에도 이 값이 그대로면 캐시가 남은 것입니다">v2026.11.29d</span></div>
   </div>
   <div class="nav">
     <button id="navCal" class="on" onclick="go('cal')">마감 캘린더</button>
@@ -6092,7 +6092,7 @@ async function doCostUpload(rows){
 }
 
 /* ===== MES 가동시간 가져오기 (Apps Script 웹앱 호출) ===== */
-const APP_VERSION='v2026.11.29b';
+const APP_VERSION='v2026.11.29d';
 console.log('%c일일생산마감 '+APP_VERSION,'background:#1b2f55;color:#fff;padding:3px 8px;border-radius:4px');
 const MES_WEBAPP_URL='https://script.google.com/macros/s/AKfycbwrLSWuf6vEDCA2rce2iTbXQuLDEjEnDPuhA9pWDVVxNNL2O0Dsp48fIGjHkke08Uai/exec';
 function fetchMES(){
@@ -7520,6 +7520,36 @@ const PK_SHOW=98;
 const PACK_DONE_PCT=55;   // 계획번호 최종수율이 이 값 이상이면 포장이 마무리된 것으로 본다
 let PK_EDIT_ON=false;
 let YS_Q='';   // ②-1 계획번호 검색어
+let YS_DATE='';  // ②-1 일자 필터 (그 날 포장한 계획번호만)
+/* ②-1 일자별 포장수량 — 계획번호별로 어느 날 얼마나 포장했는지.
+   ②-1 이 처음 그려질 때 한 번만 조회하고 그 뒤로는 캐시를 쓴다. */
+async function loadYsDays(){
+  const rows=CUR_DAY.yieldSum||[];
+  const pk=[...new Set(rows.map(r=>String(r.plan_no||'')).filter(Boolean))];
+  if(!pk.length){ CUR_DAY.ysDays={}; return; }
+  try{
+    const {data,error}=await sb.from('db_plan_raw')
+      .select('plan_no,work_date,mat_code,proc_sub2,actual_qty')
+      .eq('team',CUR_DAY.team).in('plan_no',pk).limit(50000);
+    if(error) throw error;
+    const m={};
+    (data||[]).forEach(r=>{
+      const q=Number(r.actual_qty)||0;
+      if(q<=0) return;
+      if(String(r.mat_code||'')[0]!=='6') return;
+      if(!/포장/.test(String(r.proc_sub2||''))) return;
+      const k=String(r.plan_no||''), d=String(r.work_date||'').slice(0,10);
+      if(!k||!d) return;
+      (m[k]=m[k]||{})[d]=(m[k][d]||0)+q;
+    });
+    CUR_DAY.ysDays=m;
+  }catch(e){ CUR_DAY.ysDays={}; CUR_DAY.ysDaysErr=e.message||String(e); }
+  rerenderClosing();
+}
+function ysSetDate(v){
+  YS_DATE=String(v||'');
+  rerenderClosing();
+}
 function ysSearch(v){
   YS_Q=String(v||'');
   rerenderClosing();
@@ -8681,11 +8711,33 @@ function buildYieldSummary(){
      생산계획번호 | 제품번호 | 제품명 | 구분 | 계획수량 | 포장실적 | 최종완료수율 | 최종포장일
      ── 계획수량·포장실적·최종완료수율은 계획번호 단위 병합(rowspan)
      ── 제품번호·제품명·구분은 반제품 품목별로 나뉜다 */
+  /* 일자별 포장수량 — 처음 그릴 때 한 번 조회 */
+  if(CUR_DAY.ysDays===undefined){ CUR_DAY.ysDays=null; loadYsDays(); }
+  const DAYS=CUR_DAY.ysDays||{};
+  const daysOf=G=>{ const m=DAYS[G.key]||{};
+    return Object.keys(m).sort().map(d=>({d, q:m[d]})); };
   const q=String(YS_Q||'').trim().toLowerCase();
-  const gView=q ? gOrder.filter(G=>String(G.key).toLowerCase().includes(q)
+  let gView=q ? gOrder.filter(G=>String(G.key).toLowerCase().includes(q)
                     || G.list.some(x=>String(x.r.prod_code||'').toLowerCase().includes(q)
                                     || String(x.r.prod_name||'').toLowerCase().includes(q)))
                 : gOrder;
+  /* 일자 필터 : 그 날짜에 포장 실적이 있는 계획번호만 남긴다 */
+  if(YS_DATE) gView=gView.filter(G=>(DAYS[G.key]||{})[YS_DATE]>0);
+  const dayCell=(G,n)=>{
+    const L=daysOf(G);
+    if(CUR_DAY.ysDays===null) return `<td class="mono" rowspan="${n}" style="vertical-align:middle;color:var(--mut);font-size:11px">조회 중…</td>`;
+    if(!L.length) return `<td class="mono" rowspan="${n}" style="vertical-align:middle;color:var(--mut)">–</td>`;
+    const show=L.slice(-4), cut=L.length-show.length;
+    const tip=L.map(x=>`${x.d} : ${fmt(Math.round(x.q))}kg`).join('&#10;');
+    return `<td rowspan="${n}" style="vertical-align:middle;font-size:10.5px;line-height:1.5" title="${tip}">
+      ${cut>0?`<div style="color:var(--mut)">… 외 ${cut}일</div>`:''}
+      ${show.map(x=>{ const on=(YS_DATE&&x.d===YS_DATE);
+        return `<div style="${on?'background:#fff2c9;border-radius:4px;padding:0 3px;font-weight:800':''}">
+          <span style="color:var(--sub)">${x.d.slice(5)}</span>
+          <b class="mono" style="margin-left:4px">${fmt(Math.round(x.q))}</b></div>`; }).join('')}
+      <div style="color:#98a2b3;font-size:9.5px;margin-top:1px">${L.length}일 · 합 ${fmt(Math.round(L.reduce((a,x)=>a+x.q,0)))}</div>
+    </td>`;
+  };
   const body=gView.length?gView.map(G=>G.list.map((x,gi)=>{
     const r=x.r; const first=(gi===0); const n=G.list.length;
     return `<tr>
@@ -8698,10 +8750,11 @@ function buildYieldSummary(){
       <td class="mono" rowspan="${n}" style="vertical-align:middle" title="이 계획번호의 SKU ${n>1?n+'종 ':''}포장 누계입니다.${G.day<G.pack?`&#10;그중 당일분 ${fmt1(G.day)}kg`:''}"><b>${fmt(Math.round(G.pack))}</b>
         ${G.day<G.pack?`<div style="font-size:9.5px;font-weight:700;color:#8b7bbd">당일 ${fmt(Math.round(G.day))}</div>`:''}</td>
       <td class="mono" rowspan="${n}" style="background:#fdead3;vertical-align:middle" title="포장 누계 ${fmt1(G.pack)} ÷ 계획수량 ${fmt1(G.raw)}kg&#10;${G.going?`아직 ${fmt1(G.rest)}kg 이 포장 전이라 실제보다 낮게 보입니다.`:'포장 완결 기준이라 확정값에 가깝습니다.'}">${cell(G.fRate,[60,110])}${G.going?'<div style="font-size:9px;font-weight:800;color:#6d47c9">진행중</div>':''}</td>
+      ${dayCell(G,n)}
       <td class="mono" rowspan="${n}" style="vertical-align:middle;font-size:11.5px;color:var(--sub)">${r.pack_last?String(r.pack_last).slice(5):'-'}${r.day_cnt>1?` · ${r.day_cnt}일`:''}</td>`:''}
     </tr>`;
   }).join('')).join('')
-    :`<tr><td colspan="${T2?8:9}" style="text-align:center;color:var(--mut);padding:22px">${q?`"${YS_Q}" 에 해당하는 계획번호가 없습니다`:'당일 포장 실적이 있는 생산계획번호가 없습니다'}</td></tr>`;
+    :`<tr><td colspan="${T2?9:10}" style="text-align:center;color:var(--mut);padding:22px">${YS_DATE?`${YS_DATE} 에 포장 실적이 있는 계획번호가 없습니다`:(q?`"${YS_Q}" 에 해당하는 계획번호가 없습니다`:'당일 포장 실적이 있는 생산계획번호가 없습니다')}</td></tr>`;
 
   const foot=gView.length?`<tfoot><tr style="background:#f4f7fc;font-weight:800">
       <td colspan="${T2?4:5}" class="l">합계 · 계획번호 ${gView.length}건${goingN?` <span style="font-weight:700;color:#6d47c9">(진행중 ${goingN}건 포함)</span>`:''}</td>
@@ -8709,6 +8762,7 @@ function buildYieldSummary(){
       <td class="mono">${fmt(Math.round(gView.reduce((a,G)=>a+G.pack,0)))}</td>
       <td class="mono" style="background:#fdead3">${(()=>{const rw=gView.reduce((a,G)=>a+G.raw,0), pk=gView.reduce((a,G)=>a+G.pack,0);
         return cell(rw>0?pk/rw*100:null,[60,110]);})()}</td>
+      <td class="mono" style="font-size:11px">${YS_DATE?`${YS_DATE.slice(5)} 합 ${fmt(Math.round(gView.reduce((a,G)=>a+((CUR_DAY.ysDays||{})[G.key]||{})[YS_DATE]||0,0)))}`:''}</td>
       <td></td></tr></tfoot>`:'';
 
   return `
@@ -8722,7 +8776,10 @@ function buildYieldSummary(){
       <option value="">계획번호 전체 (${gOrder.length})</option>
       ${gOrder.map(G=>`<option value="${G.key}"${YS_Q===G.key?' selected':''}>${G.key}</option>`).join('')}
     </select>`:''}
-    ${YS_Q?`<button class="tbtn" onclick="ysSearch('')">↺</button>`:''}</div>
+    <input id="ysDate" type="date" value="${YS_DATE}" onchange="ysSetDate(this.value)"
+      title="그 날짜에 포장 실적이 있는 계획번호만 봅니다"
+      style="padding:5px 9px;border:1.5px solid ${YS_DATE?'#e3c77a':'var(--line)'};border-radius:8px;font-size:12px;${YS_DATE?'background:#fff6d9;font-weight:700':''}">
+    ${(YS_Q||YS_DATE)?`<button class="tbtn" onclick="ysSearch('');ysSetDate('')">↺</button>`:''}</div>
     <div class="sec-bd" style="overflow-x:auto">
       <table class="t2-table">
         <thead><tr>
@@ -8731,6 +8788,7 @@ function buildYieldSummary(){
           <th>계획수량(KG)<br><span style="font-weight:600;font-size:9.5px">${isT2()?'원료 투입실적':'투입 원자재'}</span></th>
           <th>포장실적(KG)<br><span style="font-weight:600;font-size:9.5px">SKU 누계 합</span></th>
           <th class="th-hl">최종완료수율<br><span style="font-weight:600;font-size:9.5px">포장÷계획수량</span></th>
+          <th>일자별 포장(KG)<br><span style="font-weight:600;font-size:9.5px">최근 4일 표시</span></th>
           <th>최종포장일</th>
         </tr></thead>
         <tbody>${body}</tbody>
@@ -11727,11 +11785,68 @@ function refreshTypePanel(kind){
 }
 
 /* 마감 저장/제출 (문서번호 자동) */
+/* ════════════════════════════════════════════════════════════════════
+   마감 전 자동 점검 — 상신 직전에 숫자·입력 누락을 한 번에 훑는다.
+   ── 지금까지 뒤늦게 발견된 문제(포장>산출, 수율 이탈, 미포장 장기화)를 앞단에서 잡는다.
+   ── 막지 않고 보여준 뒤 진행 여부를 묻는다. 치명적 항목만 빨강으로 구분한다.
+   ════════════════════════════════════════════════════════════════════ */
+function closingChecks(){
+  const out=[];   // {lv:'bad'|'warn', t:제목, d:설명}
+  const V=(typeof dayRawCalc==='function')?dayRawCalc():null;
+  const R=(typeof rawRouteTotals==='function')?rawRouteTotals():null;
+  const orders=CUR_DAY.orders||[], mh=CUR_DAY.mhMap||{}, dt=CUR_DAY.downtime||[];
+
+  if(V){
+    const OL=V.overList||[];
+    if(OL.length) out.push({lv:'bad', t:`포장이 코터 산출을 넘은 계획번호 ${OL.length}건`,
+      d:OL.slice(0,3).map(x=>`${x.plan_no} ${x.eff.toFixed(0)}%`).join(' · ')+' — MES 기록 점검 대상'});
+    const old=(V.goingList||[]).filter(g=>V.elapsed>=5);
+    if(old.length) out.push({lv:'warn', t:`포장이 5일 넘게 안 끝난 계획번호 ${old.length}건`,
+      d:'생산완료 처리 또는 사유 기재가 필요합니다'});
+    if(V.noPackCnt>0) out.push({lv:'warn', t:`포장이 한 건도 없는 계획번호 ${V.noPackCnt}건`,
+      d:`원료 ${fmt(Math.round(V.noPackKg))}kg — 익일 포장 예정이면 넘어가도 됩니다`});
+    if(!V.proRateOk) out.push({lv:'bad', t:'계획번호 조회가 불완전합니다',
+      d:'포장 진척도가 실제보다 낮게 나올 수 있습니다'});
+  }
+  if(R && R.coat && R.coat.rate!=null && R.coat.raw>0){
+    const r=R.coat.rate;
+    if(r<70||r>90) out.push({lv:'warn', t:`코터 달성률 ${r.toFixed(1)}% (정상 70~90%)`,
+      d:'원료 또는 코터 실적 입력을 확인하세요'});
+  }
+  const mhMiss=orders.filter(o=>['2','3'].includes(String(o.prod_code||'')[0]) && !(mh[o.prod_code]&&Number(mh[o.prod_code].mh)>0));
+  if(mhMiss.length) out.push({lv:'warn', t:`투입공수 미입력 ${mhMiss.length}건`,
+    d:'인시당 생산성이 계산되지 않습니다'});
+  if(!dt.length) out.push({lv:'bad', t:'가동·비가동 기록이 없습니다',
+    d:'⑤에서 가동시간을 등록해야 가동률이 나옵니다'});
+  else{
+    const noTime=dt.filter(t=>!t.start_time||!t.end_time);
+    if(noTime.length) out.push({lv:'warn', t:`시각이 비어 있는 비가동 ${noTime.length}건`, d:'시간이 집계되지 않습니다'});
+  }
+  const lossNo=(CUR_DAY.savedScraps||[]).filter(x=>!x.scrap_type);
+  if(lossNo.length) out.push({lv:'warn', t:`로스 사유 미지정 ${lossNo.length}건`, d:'③에서 유형을 선택하세요'});
+  return out;
+}
+function closingCheckText(list){
+  const ico=x=>x.lv==='bad'?'🔴':'🟠';
+  return list.map(x=>`${ico(x)} ${x.t}\n     ${x.d}`).join('\n\n');
+}
 async function saveClosing(submit){
   const {date,team}=CUR_DAY;
   const status=submit?'submitted':'draft';
   let comment=null;
   if(submit){
+    /* 상신 전 자동 점검 */
+    let chk=[];
+    try{ chk=closingChecks(); }catch(_){ chk=[]; }
+    if(chk.length){
+      const bad=chk.filter(x=>x.lv==='bad').length;
+      const ok=confirm(`[마감 전 점검] ${chk.length}건 발견${bad?` (확인 필요 ${bad}건)`:''}\n\n`
+        + closingCheckText(chk)
+        + `\n\n그래도 상신할까요?`);
+      if(!ok){ toast('상신을 멈췄습니다 — 위 항목을 확인하세요','err'); return; }
+    }else{
+      toast('마감 전 점검 통과 — 이상 없음','ok');
+    }
     comment=prompt('제출 의견 (선택). 예: "밥이보약 제품 코터기 설비이상으로 수율저하"\n없으면 그냥 확인:');
     if(comment===null) return; // 취소
   }
